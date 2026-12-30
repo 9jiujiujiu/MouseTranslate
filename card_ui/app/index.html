@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  :root{
+    --bg:#FCFBFA; --head:#F6F4F3; --line:#EDEAE7;
+    --title:#271811; --text:#514137; --dim:#80726B;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;background:transparent;overflow:hidden;
+    font-family:"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;}
+  #pad{height:100%;padding:14px;display:flex;}
+  .card{
+    flex:1;display:flex;flex-direction:column;overflow:hidden;
+    background:var(--bg);border-radius:18px;
+    box-shadow:0 10px 30px rgba(0,0,0,.20),0 2px 8px rgba(0,0,0,.10);
+  }
+  .head{flex:0 0 98px;background:var(--head);position:relative;
+    border-bottom:1px solid var(--line);-webkit-app-region:drag;}
+  .word{margin:14px 56px 0 20px;font-size:26px;font-weight:700;color:var(--title);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;}
+  .sub{margin:8px 20px 0;font-size:12.5px;color:var(--dim);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .x{position:absolute;right:16px;top:12px;width:26px;height:26px;line-height:26px;
+    text-align:center;color:var(--dim);font-size:15px;border-radius:8px;cursor:pointer;
+    -webkit-app-region:no-drag;}
+  .x:hover{background:rgba(0,0,0,.06);}
+  .body{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding:10px 20px 6px;
+    scrollbar-width:thin;scrollbar-color:#C9C4BF transparent;}
+  .body::-webkit-scrollbar{width:6px;}
+  .body::-webkit-scrollbar-track{background:transparent;}
+  .body::-webkit-scrollbar-thumb{background:#D6D1CC;border-radius:3px;}
+  .body::-webkit-scrollbar-thumb:hover{background:#C2BCB6;}
+  .ln{line-height:1.36;white-space:pre-wrap;word-break:break-word;}
+  .w{cursor:pointer;border-radius:3px;transition:background .12s;}
+  .w:hover{background:rgba(70,130,220,.13);}
+  .foot{flex:0 0 52px;background:var(--head);border-top:1px solid var(--line);
+    display:flex;align-items:center;gap:10px;padding:0 16px;}
+  button{font-family:inherit;font-size:12.5px;color:var(--text);background:#fff;
+    border:1px solid #E4E0DC;border-radius:9px;height:30px;padding:0 14px;cursor:pointer;}
+  button:hover{background:#F3F1EF;}
+  .hint{margin-left:auto;font-size:11.5px;color:var(--dim);}
+</style>
+</head>
+<body>
+<div id="pad">
+  <div class="card">
+    <div class="head">
+      <div class="word" id="word">—</div>
+      <div class="sub" id="sub"></div>
+      <div class="x" id="close">✕</div>
+    </div>
+    <div class="body" id="body"></div>
+    <div class="foot">
+      <button id="copy">复制全部</button>
+      <div class="hint">滚轮或拖动滚动条</div>
+    </div>
+  </div>
+</div>
+<script>
+  const K = 1.3333;          // 1pt -> DIP
+  const SP = 0.6;            // 段前段后压缩系数
+  const bodyEl = document.getElementById('body');
+  let plain = '';
+
+  function bgr(v){
+    const r = v & 0xFF, g = (v >> 8) & 0xFF, b = (v >> 16) & 0xFF;
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function render(data){
+    document.getElementById('word').textContent = data.word || '';
+    document.getElementById('sub').textContent = data.sub || '';
+    plain = data.plain || '';
+    bodyEl.innerHTML = '';
+    bodyEl.scrollTop = 0;
+
+    let line = document.createElement('div');
+    line.className = 'ln';
+    let has = false;
+    let before = 0;
+
+    const flush = (after) => {
+      if (has) {
+        if (before) line.style.marginTop = (before * K * SP).toFixed(1) + 'px';
+        if (after) line.style.marginBottom = (after * K * SP).toFixed(1) + 'px';
+        bodyEl.appendChild(line);
+      }
+      line = document.createElement('div');
+      line.className = 'ln';
+      has = false;
+      before = 0;
+    };
+
+    for (const seg of (data.segs || [])) {
+      const text = String(seg[0] ?? '');
+      const pt = Number(seg[1] || 10.5);
+      const color = Number(seg[2] || 0x00514137);
+      const bold = !!seg[3];
+      const b0 = Number(seg[4] || 0);
+      const a0 = Number(seg[5] || 0);
+      const parts = text.split('\n');
+      for (let i = 0; i < parts.length; i++) {
+        if (i > 0) flush(a0);
+        const part = parts[i];
+        if (!part) continue;
+        if (!has) before = b0;
+        const sp = document.createElement('span');
+        sp.style.fontSize = (pt * K).toFixed(2) + 'px';
+        sp.style.color = bgr(color);
+        if (bold) sp.style.fontWeight = '700';
+        // 英文词切成可点 token，点了就查这个词
+        const re = /[A-Za-z][A-Za-z'’\-]*/g;
+        let last = 0, m2;
+        while ((m2 = re.exec(part)) !== null) {
+          if (m2.index > last) {
+            sp.appendChild(document.createTextNode(part.slice(last, m2.index)));
+          }
+          const wEl = document.createElement('span');
+          wEl.className = 'w';
+          wEl.textContent = m2[0];
+          const picked = m2[0];   // 闭包必须捕获当前词，否则循环结束后全是 null
+          wEl.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            window.bridge.pick(picked);
+          });
+          sp.appendChild(wEl);
+          last = m2.index + m2[0].length;
+        }
+        if (last < part.length) {
+          sp.appendChild(document.createTextNode(part.slice(last)));
+        }
+        line.appendChild(sp);
+        has = true;
+      }
+    }
+    flush(0);
+  }
+
+  window.bridge.onCard((data) => render(data || {}));
+  // 滚轮由宿主转进来：交给浏览器做平滑滚动，手感跟网页一致
+  let wheelTarget = 0;
+  let wheelTicking = false;
+  window.bridge.onWheel((d) => {
+    wheelTarget = Math.max(0, Math.min(
+      bodyEl.scrollHeight - bodyEl.clientHeight, wheelTarget - Number(d.dy || 0)));
+    if (!wheelTicking) {
+      wheelTicking = true;
+      requestAnimationFrame(step);
+    }
+  });
+  function step() {
+    const cur = bodyEl.scrollTop;
+    const diff = wheelTarget - cur;
+    if (Math.abs(diff) < 0.5) {
+      bodyEl.scrollTop = wheelTarget;
+      wheelTicking = false;
+      return;
+    }
+    bodyEl.scrollTop = cur + diff * 0.28;
+    requestAnimationFrame(step);
+  }
+  document.getElementById('close').onclick = () => window.bridge.close();
+  document.getElementById('copy').onclick = () => window.bridge.copy(plain);
+</script>
+</body>
+</html>

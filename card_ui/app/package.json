@@ -1,0 +1,7 @@
+{
+  "name": "mouse-translate-card",
+  "version": "1.0.0",
+  "main": "main.js",
+  "description": "word card renderer for mouse-translate",
+  "private": true
+}

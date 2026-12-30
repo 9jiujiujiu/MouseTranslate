@@ -1,0 +1,20 @@
+# 构建 / 发布产物（体积过大，不纳入 Git，成品见 GitHub Releases）
+/发布/
+*.exe
+*.zip
+*.tar.xz
+*.7z
+
+# 运行时与本地模型（从 Release 成品包中获取后放到同名目录）
+/card_ui/runtime/
+/mt_models/
+
+# 本地运行产物
+__pycache__/
+*.pyc
+*.pyo
+*.log
+*.spec
+
+# 发布用转发文案
+/转发文案.txt
